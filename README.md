@@ -1,6 +1,7 @@
 # s3stor_cpp: C++ Port of S3 Backup Utility
 
-This is a C++ port of the s3stor utility - a command-line tool for backing up files to S3-compatible storage (e.g., AWS S3, Wasabi) with block-based deduplication, point-in-time snapshots, and efficient file management.
+This is a C++ implementation/port of s3stor (my other project which was intially coded in golang)  - a command-line tool for backing up files to S3-compatible storage (e.g., AWS S3, Wasabi) with block-based deduplication, point-in-time snapshots, and efficient file management.  This is a POC/tester - you may want 
+to use restic in production.
 
 ## Features
 
@@ -78,23 +79,6 @@ The project includes Visual Studio solution files for easy building on Windows.
 # From the project directory
 MSBuild s3stor_cpp.sln /p:Configuration=Release /p:Platform=x64
 ```
-
-**Troubleshooting Windows Build**
-
-If you encounter the error:
-```
-error C1083: Cannot open include file: 'nlohmann/json.hpp'
-```
-
-Or:
-```
-warning STL4038: The contents of <filesystem> are available only with C++17 or later
-```
-
-**Solution**: See `BUILD_FIX_INSTRUCTIONS.md` for detailed fix instructions. Quick fix:
-1. Close Visual Studio
-2. Replace `s3stor_test.vcxproj` with `s3stor_test.vcxproj.FIXED`
-3. Reopen and rebuild
 
 #### Linux/macOS (CMake)
 
