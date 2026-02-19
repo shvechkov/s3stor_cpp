@@ -17,7 +17,6 @@
 #include <thread>
 #include <iomanip>
 #include <unordered_set>
-#include <unistd.h>
 #include <openssl/sha.h>
 #include <aws/core/Aws.h>
 #include <aws/core/auth/AWSCredentials.h>
@@ -26,6 +25,17 @@
 #include <aws/s3/model/HeadObjectRequest.h>
 #include <aws/s3/model/DeleteObjectRequest.h>
 #include <aws/s3/model/ListObjectsV2Request.h>
+
+// Platform-specific includes
+#ifdef _WIN32
+    #include <winsock2.h>
+    #pragma comment(lib, "ws2_32.lib")
+    #ifdef GetObject
+        #undef GetObject
+    #endif
+#else
+    #include <unistd.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -96,8 +106,14 @@ SnapshotCatalog SnapshotCatalog::from_json(const nlohmann::json& j) {
 std::string get_current_timestamp() {
     auto now = std::chrono::system_clock::now();
     auto time_t = std::chrono::system_clock::to_time_t(now);
+    struct tm timeinfo;
+#ifdef _WIN32
+    gmtime_s(&timeinfo, &time_t);
+#else
+    gmtime_r(&time_t, &timeinfo);
+#endif
     std::stringstream ss;
-    ss << std::put_time(std::gmtime(&time_t), "%Y-%m-%dT%H:%M:%SZ");
+    ss << std::put_time(&timeinfo, "%Y-%m-%dT%H:%M:%SZ");
     return ss.str();
 }
 
@@ -147,11 +163,30 @@ S3Stor::S3Stor(const S3ProviderConfig& config) : config_(config) {
 S3Stor::~S3Stor() = default;
 
 std::string S3Stor::get_hostname() {
+#ifdef _WIN32
+    // Windows implementation
+    WSADATA wsaData;
+    int result = WSAStartup(MAKEWORD(2, 2), &wsaData);
+    if (result != 0) {
+        return "unknown";
+    }
+    
+    char hostname[256];
+    if (gethostname(hostname, sizeof(hostname)) == 0) {
+        WSACleanup();
+        return std::string(hostname);
+    }
+    
+    WSACleanup();
+    return "unknown";
+#else
+    // Unix/Linux implementation
     char hostname[256];
     if (gethostname(hostname, sizeof(hostname)) == 0) {
         return std::string(hostname);
     }
     return "unknown";
+#endif
 }
 
 std::string S3Stor::hash_block(const std::vector<uint8_t>& data) {
@@ -224,10 +259,13 @@ std::vector<uint8_t> S3Stor::get_object_binary(const std::string& key) {
     auto& stream = outcome.GetResult().GetBody();
     std::vector<uint8_t> data;
     char buffer[4096];
-    while (stream.read(buffer, sizeof(buffer))) {
-        data.insert(data.end(), buffer, buffer + stream.gcount());
+    while (stream.read(buffer, sizeof(buffer)) || stream.gcount() > 0) {
+        size_t bytes_read = stream.gcount();
+        data.insert(data.end(), 
+                    reinterpret_cast<uint8_t*>(buffer), 
+                    reinterpret_cast<uint8_t*>(buffer) + bytes_read);
+        if (!stream) break;
     }
-    data.insert(data.end(), buffer, buffer + stream.gcount());
     
     return data;
 }

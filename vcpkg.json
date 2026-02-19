@@ -4,9 +4,13 @@
   "dependencies": [
     {
       "name": "aws-sdk-cpp",
-      "features": ["s3", "transfer"]
+      "features": [
+        "s3",
+        "transfer"
+      ]
     },
     "nlohmann-json",
     "openssl"
-  ]
+  ],
+  "builtin-baseline": "0320e9d93bb7f0b3216322ec50688f190655eb9b"
 }

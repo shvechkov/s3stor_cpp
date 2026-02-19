@@ -11,8 +11,17 @@
 #include "s3stor_lib.h"
 #include <iostream>
 #include <cstdlib>
+#include <cstring>
+#include <filesystem>
 #include <aws/core/Aws.h>
-#include <unistd.h>
+
+// Platform-specific includes
+#ifdef _WIN32
+    #include <winsock2.h>
+    #pragma comment(lib, "ws2_32.lib")
+#else
+    #include <unistd.h>
+#endif
 
 void print_usage() {
     std::cout << "Usage: s3stor_test <sync|ls|get|map|snapshot|delete-snapshot|cleanup-blocks|delete> [args...]" << std::endl;
@@ -27,9 +36,38 @@ void print_usage() {
     std::cout << "  delete <file_name>                      - Remove file from global catalog" << std::endl;
 }
 
+#pragma warning(disable : 4996) // getenv is unsafe - using checked version
+
 std::string get_env_or_default(const char* name, const std::string& default_value = "") {
     const char* value = std::getenv(name);
     return value ? std::string(value) : default_value;
+}
+#pragma warning(default : 4996) // optional: re-enable afterward
+
+
+std::string get_hostname_safe() {
+#ifdef _WIN32
+    WSADATA wsaData;
+    int result = WSAStartup(MAKEWORD(2, 2), &wsaData);
+    if (result != 0) {
+        return "unknown";
+    }
+    
+    char hostname[256];
+    if (gethostname(hostname, sizeof(hostname)) == 0) {
+        WSACleanup();
+        return std::string(hostname);
+    }
+    
+    WSACleanup();
+    return "unknown";
+#else
+    char hostname[256];
+    if (gethostname(hostname, sizeof(hostname)) == 0) {
+        return std::string(hostname);
+    }
+    return "unknown";
+#endif
 }
 
 int main(int argc, char* argv[]) {
@@ -166,12 +204,8 @@ int main(int argc, char* argv[]) {
                     changed_files.push_back(argv[i]);
                 }
                 
-                char hostname[256];
-                if (gethostname(hostname, sizeof(hostname)) != 0) {
-                    strcpy(hostname, "unknown");
-                }
-                
-                s3stor.create_snapshot(dir, snapshot_id, std::string(hostname), changed_files);
+                std::string hostname = get_hostname_safe();
+                s3stor.create_snapshot(dir, snapshot_id, hostname, changed_files);
                 
             } else if (command == "delete-snapshot") {
                 if (argc != 3) {
@@ -184,12 +218,8 @@ int main(int argc, char* argv[]) {
                 s3stor.delete_snapshot(snapshot_id);
                 
             } else if (command == "cleanup-blocks") {
-                char hostname[256];
-                if (gethostname(hostname, sizeof(hostname)) != 0) {
-                    strcpy(hostname, "unknown");
-                }
-                
-                s3stor.cleanup_blocks(std::string(hostname));
+                std::string hostname = get_hostname_safe();
+                s3stor.cleanup_blocks(hostname);
                 
             } else if (command == "delete") {
                 if (argc != 3) {
@@ -199,13 +229,8 @@ int main(int argc, char* argv[]) {
                 }
                 
                 std::string file_name = argv[2];
-                
-                char hostname[256];
-                if (gethostname(hostname, sizeof(hostname)) != 0) {
-                    strcpy(hostname, "unknown");
-                }
-                
-                s3stor.delete_file(std::string(hostname), file_name);
+                std::string hostname = get_hostname_safe();
+                s3stor.delete_file(hostname, file_name);
                 
             } else {
                 std::cerr << "Unknown command: " << command << std::endl;
