@@ -1,0 +1,12 @@
+{
+  "name": "s3stor-cpp",
+  "version": "1.0.0",
+  "dependencies": [
+    {
+      "name": "aws-sdk-cpp",
+      "features": ["s3", "transfer"]
+    },
+    "nlohmann-json",
+    "openssl"
+  ]
+}
